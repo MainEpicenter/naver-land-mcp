@@ -18,12 +18,13 @@ Claude Desktop / Claude Code 등 MCP 클라이언트에서 자연어로 부동�
 
 ---
 
-## 🛠 제공 도구 (6개)
+## 🛠 제공 도구 (7개)
 
 | 도구 | 설명 |
 |---|---|
 | `search_apartments` | 동/구/군 + 가격 범위로 매물 검색 (매매/전세/월세) |
 | `watch_complexes` | 관심 단지 매물 + 시세 + 실거래가를 한 번에 조회, 이전 스냅샷 대비 변동 감지 |
+| `get_complex_articles` | 단지 전체 매물 + 동별 가격 요약 조회 (동 필터·중복 제거 지원) |
 | `get_complex_info` | 단지 상세 정보 (세대수, 준공일, 평형, 좌표 등) |
 | `get_complex_price_info` | 단지 평형별 시세(네이버) + 최근 실거래가 |
 | `resolve_district` | 지역명 → 네이버 cortarNo 조회 |
@@ -94,6 +95,8 @@ MCP 클라이언트에서 자연어로 호출하면 됩니다.
 관평동 매매 매물 정리해줘
 래미안강남 단지 정보 알려줘
 가천대역두산위브의 평형별 시세와 최근 실거래가 보여줘
+석수LG빌리지 동별 매매 가격 정리해줘
+석수LG빌리지 110동 매물 보여줘
 ```
 
 ---
@@ -102,7 +105,7 @@ MCP 클라이언트에서 자연어로 호출하면 됩니다.
 
 ```
 naver-land-mcp/
-├── server.py        # MCP 서버 엔트리 (FastMCP 도구 6개)
+├── server.py        # MCP 서버 엔트리 (FastMCP 도구 7개)
 ├── naver_land.py    # 네이버 부동산 API 클라이언트
 ├── filter.py        # 매물 필터링 + 정렬
 ├── report.py        # 마크다운 리포트 포맷터

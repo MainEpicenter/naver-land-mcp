@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
-
-_EOK_RE = re.compile(r"(?:(\d+)\s*억)?\s*([\d,]+)?")
-
+from typing import Any, Optional
 
 def parse_price(price_str: str) -> Optional[int]:
     """한글 가격 문자열을 만원 단위 int로 변환.
@@ -14,7 +11,7 @@ def parse_price(price_str: str) -> Optional[int]:
     예시:
       "32억"          -> 320000
       "6억 5,000"     -> 65000
-      "6억 5천"       -> 65000  (천 단위는 미지원, 콤마 표기만 지원)
+      "6억 5천"       -> 65000
       "9,500"         -> 9500   (억 없음 = 그대로 만원)
       ""              -> None
     """
@@ -31,12 +28,16 @@ def parse_price(price_str: str) -> Optional[int]:
         total += int(m_eok.group(1)) * 10000
         s = s[m_eok.end():].strip()
 
-    # 남은 숫자 (만원 단위)
+    # 남은 숫자 (천 단위 또는 만원 단위)
     s = s.replace(",", "").strip()
     if s:
-        m_num = re.match(r"\d+", s)
-        if m_num:
-            total += int(m_num.group(0))
+        m_cheon = re.match(r"(\d+)\s*천", s)
+        if m_cheon:
+            total += int(m_cheon.group(1)) * 1000
+        else:
+            m_num = re.match(r"\d+", s)
+            if m_num:
+                total += int(m_num.group(0))
 
     return total if total > 0 else None
 
@@ -67,9 +68,13 @@ def format_article(article: dict) -> dict:
 
     # 평당가 (매매만 의미있음)
     price_per_pyeong: Optional[int] = None
-    if trade_type_code == "A1" and price and area_supply:
-        pyeong = area_supply / 3.3058
-        if pyeong > 0:
+    if trade_type_code == "A1" and price and area_supply is not None:
+        try:
+            supply_f = float(area_supply)
+        except (TypeError, ValueError):
+            supply_f = 0.0
+        if supply_f > 0:
+            pyeong = supply_f / 3.3058
             price_per_pyeong = int(price / pyeong)
 
     article_no = article.get("articleNo", "")
@@ -137,3 +142,94 @@ def filter_and_rank(
     else:
         filtered.sort(key=lambda x: x.get("price") or 0)
     return filtered
+
+
+def _normalize_building(val: Optional[str]) -> str:
+    """동 이름을 비교용 정규 문자열로 변환 (' 110동 ' -> '110')."""
+    if not val:
+        return ""
+    s = re.sub(r"\s+", "", str(val)).lower()
+    if s.endswith("동") and len(s) > 1:
+        s = s[:-1]
+    return s
+
+
+def filter_by_building(items: list[dict], building: str) -> list[dict]:
+    """특정 동(예: '110동' 또는 '110') 매물만 필터링."""
+    target = _normalize_building(building)
+    if not target:
+        return items
+    return [item for item in items if _normalize_building(item.get("building")) == target]
+
+
+def deduplicate_articles(items: list[dict]) -> list[dict]:
+    """동+층+전용면적+가격+월세가 동일한 중복 중개 매물을 1건으로 합침."""
+    seen: set[tuple] = set()
+    unique: list[dict] = []
+    for item in items:
+        key = (
+            item.get("building") or "",
+            item.get("floor") or "",
+            item.get("areaExclusive"),
+            item.get("price"),
+            item.get("rentPrice"),
+        )
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique
+
+
+def _building_sort_key(b: str) -> tuple[int, int, str]:
+    """동 이름 자연 정렬 키 (숫자 동 오름차순 → 문자 동 → 미상)."""
+    if b == "미상":
+        return (2, 0, b)
+    m = re.match(r"(\d+)", b)
+    if m:
+        return (0, int(m.group(1)), b)
+    return (1, 0, b)
+
+
+def summarize_by_building(items: list[dict]) -> list[dict]:
+    """매물 목록을 동별로 묶어 건수·면적·호가 범위를 요약."""
+    grouped: dict[str, list[dict]] = {}
+    for item in items:
+        b = item.get("building") or "미상"
+        grouped.setdefault(b, []).append(item)
+
+    summaries: list[dict] = []
+    for b in sorted(grouped.keys(), key=_building_sort_key):
+        group = grouped[b]
+        unique_group = deduplicate_articles(group)
+        priced = [x for x in unique_group if x.get("price") is not None]
+        min_item = min(priced, key=lambda x: x["price"]) if priced else None
+        max_item = max(priced, key=lambda x: x["price"]) if priced else None
+        rent_prices = [
+            x["rentPrice"] for x in unique_group if x.get("rentPrice") is not None
+        ]
+        raw_areas = {
+            x.get("areaExclusive")
+            for x in unique_group
+            if x.get("areaExclusive") not in (None, "")
+        }
+
+        def _area_key(v: Any) -> tuple[int, float, str]:
+            try:
+                return (0, float(v), str(v))
+            except (TypeError, ValueError):
+                return (1, 0.0, str(v))
+
+        areas = sorted(raw_areas, key=_area_key)
+        summaries.append({
+            "building": b,
+            "rawCount": len(group),
+            "uniqueCount": len(unique_group),
+            "areas": areas,
+            "minPrice": min_item["price"] if min_item else None,
+            "maxPrice": max_item["price"] if max_item else None,
+            "minPriceStr": min_item["priceStr"] if min_item else None,
+            "maxPriceStr": max_item["priceStr"] if max_item else None,
+            "minRentPrice": min(rent_prices) if rent_prices else None,
+            "maxRentPrice": max(rent_prices) if rent_prices else None,
+        })
+    return summaries

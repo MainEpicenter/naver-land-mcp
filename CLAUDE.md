@@ -35,7 +35,7 @@
 
 ```
 naver-land-mcp/
-├── server.py        # MCP 서버 메인 (FastMCP 도구 6개)
+├── server.py        # MCP 서버 메인 (FastMCP 도구 7개)
 ├── naver_land.py    # 네이버 부동산 API 클라이언트
 ├── filter.py        # 매물 필터링 + 포맷팅
 ├── report.py        # 마크다운 리포트 포맷터 (watch_complexes 결과)
@@ -52,7 +52,7 @@ naver-land-mcp/
 
 | 모듈 | 책임 |
 |---|---|
-| `server.py` | FastMCP 도구 등록 (`search_apartments`, `watch_complexes`, `get_complex_info`, `get_complex_price_info`, `resolve_district`, `list_districts`) |
+| `server.py` | FastMCP 도구 등록 (`search_apartments`, `watch_complexes`, `get_complex_articles`, `get_complex_info`, `get_complex_price_info`, `resolve_district`, `list_districts`) |
 | `naver_land.py` | API 호출, JWT 토큰 자동 추출, Rate Limiting, 429 재시도, 지역 동적 resolve |
 | `filter.py` | 가격 파싱(억/만원), 매물 표준 포맷 변환, 가격 범위 필터, 정렬 |
 | `report.py` | watch_complexes 결과 → 마크다운 리포트 변환 |

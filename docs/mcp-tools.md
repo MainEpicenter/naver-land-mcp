@@ -1,6 +1,6 @@
 # MCP 도구 스펙
 
-`server.py` 에서 정의된 6개 도구의 상세 명세.
+`server.py` 에서 정의된 7개 도구의 상세 명세.
 
 ---
 
@@ -12,8 +12,8 @@
 @mcp.tool
 def search_apartments(
     district: str,              # 동/구/군 ("관평동", "강남구", "성남시 분당구")
-    price_min: int = 60000,     # 최소 가격 (만원). 기본: 6억
-    price_max: int = 79999,     # 최대 가격 (만원). 기본: 7.9억
+    price_min: int = 0,         # 최소 가격 (만원). 기본: 0 (무제한)
+    price_max: int = 999999,    # 최대 가격 (만원). 기본: 999999 (무제한)
     trade_type: str = "A1",     # A1=매매, B1=전세, B2=월세
 ) -> str:
 ```
@@ -31,12 +31,35 @@ def search_apartments(
 @mcp.tool
 def watch_complexes(
     complex_names: list[str],   # 단지명 목록 (예: ["가천대역두산위브", "광교해모로"])
-    price_min: int = 60000,
-    price_max: int = 75000,
+    price_min: int = 0,
+    price_max: int = 999999,
 ) -> str:
 ```
 
 **반환**: 마크다운 리포트 — 단지별 매물·시세·실거래가, 신규/삭제/가격변동.
+
+---
+
+## get_complex_articles
+
+특정 아파트 단지의 전체 매물(매매/전세/월세)과 **동별 가격 요약(`buildings`)**을 조회한다. `watch_complexes`의 20건 출력 제한 없이 단지 내 모든 매물을 조회하거나 특정 동만 필터링할 때 사용한다.
+
+```python
+@mcp.tool
+def get_complex_articles(
+    complex_id: str | None = None,
+    complex_name: str | None = None,
+    trade_type: str = "A1",     # A1=매매, B1=전세, B2=월세
+    building: str | None = None,# 특정 동 필터 (예: "110동" 또는 "110")
+    price_min: int = 0,
+    price_max: int = 999999,
+    deduplicate: bool = True,   # 동일 동/층/면적/가격 중복 중개 매물 합치기
+) -> str:
+```
+
+`complex_id` 또는 `complex_name` 중 하나 필수.
+
+**반환**: 단지 정보, 동별 가격 요약(`buildings` — 동별 원본/고유 건수, 전용면적, 최저/최고가), 매물 목록(`items`) (JSON).
 
 ---
 

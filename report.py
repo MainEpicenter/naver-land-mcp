@@ -22,15 +22,26 @@ def _price_str(price_man: int | None) -> str:
     return f"{remainder:,}"
 
 
-def _get_market_low(pyeongs: list[dict]) -> int | None:
-    """평형 목록에서 시세 하한 (dealLow) 최솟값. KB시세 우선."""
-    lows = []
+def _get_pyeong_market_low(pyeongs: list[dict], area_exclusive: Any) -> int | None:
+    """매물의 전용면적과 일치하는 평형의 시세 하한(dealLow) 반환. KB시세 우선.
+
+    평형 매칭이 불가능하면 오탐 방지를 위해 None 반환.
+    """
+    try:
+        target_area = float(area_exclusive)
+    except (TypeError, ValueError):
+        return None
+
     for py in pyeongs:
-        # KB시세 우선, 없으면 한국부동산원
-        mp = py.get("kbMarketPrice") or py.get("marketPrice", {})
-        if mp and mp.get("dealLow"):
-            lows.append(mp["dealLow"])
-    return min(lows) if lows else None
+        try:
+            py_area = float(py.get("exclusiveArea", ""))
+        except (TypeError, ValueError):
+            continue
+        if abs(py_area - target_area) <= 1.0:
+            mp = py.get("kbMarketPrice") or py.get("marketPrice", {})
+            if mp and mp.get("dealLow"):
+                return mp["dealLow"]
+    return None
 
 
 def _market_range_text(pyeongs: list[dict], key: str) -> str:
@@ -70,7 +81,9 @@ def format_report(
     lines.append("")
 
     # 변동 요약
-    if changes.get("is_first_run"):
+    if changes.get("no_valid_complexes"):
+        pass
+    elif changes.get("is_first_run"):
         total = changes.get("total_current", 0)
         lines.append(f"첫 실행 — 전체 {total}건 조회")
     else:
@@ -94,24 +107,33 @@ def format_report(
 
         # 신규 매물 상세
         for a in changes.get("new", []):
-            name = a.get("name") or a.get("complexName") or a.get("_complexName", "")
+            name = a.get("name") or a.get("complexName") or a.get("_complexName") or ""
+            building = a.get("building") or ""
+            floor = a.get("floor") or ""
+            price_s = a.get("priceStr") or ""
+            area_val = a.get("areaExclusive")
+            area_s = f"{area_val}㎡" if area_val not in (None, "", "?") else "?㎡"
             lines.append(
-                f"  + {name} {a.get('building','')} {a.get('floor','')} "
-                f"{a.get('priceStr','')} {a.get('areaExclusive','?')}㎡"
+                f"  + {name} {building} {floor} {price_s} {area_s}"
             )
         # 삭제 매물
         for a in changes.get("removed", []):
-            name = a.get("complexName", "")
+            name = a.get("complexName") or a.get("name") or ""
+            building = a.get("building") or ""
+            floor = a.get("floor") or ""
+            price_s = a.get("priceStr") or ""
             lines.append(
-                f"  - {name} {a.get('building','')} {a.get('floor','')} "
-                f"{a.get('priceStr','')}"
+                f"  - {name} {building} {floor} {price_s}"
             )
         # 가격 변동
         for a in changes.get("price_changed", []):
-            name = a.get("name") or a.get("complexName") or a.get("_complexName", "")
+            name = a.get("name") or a.get("complexName") or a.get("_complexName") or ""
+            building = a.get("building") or ""
+            floor = a.get("floor") or ""
+            prev_p = a.get("prevPrice") or ""
+            cur_p = a.get("priceStr") or ""
             lines.append(
-                f"  ~ {name} {a.get('building','')} {a.get('floor','')} "
-                f"{a.get('prevPrice','')} → {a.get('priceStr','')}"
+                f"  ~ {name} {building} {floor} {prev_p} → {cur_p}"
             )
 
     lines.append("")
@@ -131,7 +153,6 @@ def format_report(
         articles = cx.get("articles", [])
         pyeongs = cx.get("pyeongs", [])
 
-        market_low = _get_market_low(pyeongs)
         real_deal = _get_latest_real_deal(pyeongs)
 
         # 시세 범위 텍스트 (한국부동산원 + KB 각각)
@@ -144,11 +165,16 @@ def format_report(
         if addr:
             lines.append(addr)
 
-        # 시세 (네이버=한국부동산원, KB)
+        # 시세 (네이버=한국부동산원, KB) + 실거래가 독립 표기
         if kab_text:
             lines.append(f"[한국부동산원] {kab_text} | 실거래: {real_deal}")
         if kb_text:
-            lines.append(f"[KB부동산] {kb_text}")
+            if kab_text:
+                lines.append(f"[KB부동산] {kb_text}")
+            else:
+                lines.append(f"[KB부동산] {kb_text} | 실거래: {real_deal}")
+        if not kab_text and not kb_text and real_deal != "없음":
+            lines.append(f"[실거래] {real_deal}")
         lines.append("")
 
         # 매물 테이블 (중복 제거: 동+층+가격 동일하면 1건만)
@@ -156,25 +182,26 @@ def format_report(
             seen = set()
             unique_articles = []
             for a in articles:
-                key = (a.get("building", ""), a.get("floor", ""), a.get("priceStr", ""))
+                key = (a.get("building") or "", a.get("floor") or "", a.get("priceStr") or "")
                 if key not in seen:
                     seen.add(key)
                     unique_articles.append(a)
 
             for idx, a in enumerate(unique_articles[:20], 1):  # 단지당 최대 20건
-                building = a.get("building", "")
-                floor = a.get("floor", "?")
-                price_s = a.get("priceStr", "?")
-                area = a.get("areaExclusive", "?")
-                area_s = f"{area}㎡" if area else "?"
-                direction = a.get("direction", "")
-                feature = a.get("feature", "")
-                tags = ", ".join(a.get("tags", []))
+                building = a.get("building") or ""
+                floor = a.get("floor") or "?"
+                price_s = a.get("priceStr") or "?"
+                area = a.get("areaExclusive")
+                area_s = f"{area}㎡" if area not in (None, "", "?") else "?"
+                direction = a.get("direction") or ""
+                feature = a.get("feature") or ""
+                tags = ", ".join(a.get("tags") or [])
 
-                # 시세 하한 이하면 표시
+                # 해당 평형 시세 하한 이하면 표시
                 badge = ""
                 price_val = a.get("price")
-                if market_low and price_val and price_val <= market_low:
+                pyeong_low = _get_pyeong_market_low(pyeongs, area)
+                if pyeong_low and price_val and price_val <= pyeong_low:
                     badge = "⭐"
                     highlights.append(f"{cx['name']} {building} {floor} {price_s}")
 

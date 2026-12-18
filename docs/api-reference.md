@@ -8,12 +8,14 @@
 |------|-----------|------|
 | 1 | `/api/regions/list?cortarNo={code}` | 시도 → 구/군 → 동 목록 |
 | 2 | `/api/regions/complexes?cortarNo={dong}&realEstateType=APT` | 동별 아파트 단지 목록 |
-| 3 | `/api/articles?complexNo={id}&tradeType=A1` | 단지별 매매 매물 목록 |
+| 3 | `/api/articles/complex/{id}?tradeType=A1&page=1` | 단지별 매매 매물 목록 |
 | 4 | `/api/complexes/{id}` | 단지 상세 정보 |
 
 ## Fallback 엔드포인트 (m.land.naver.com)
 
-new.land API가 실패할 경우, 모바일 버전 API로 fallback한다.
+> 현재 코드에는 미구현(향후 대안 참고용)입니다.
+
+new.land API가 실패할 경우, 모바일 버전 API로 fallback할 수 있습니다.
 좌표 기반 검색이라 지역 코드 대신 위도/경도 범위를 사용한다.
 
 ```
@@ -43,7 +45,6 @@ HEADERS = {
 
 ## Rate Limiting 규칙
 
-- 요청 간 **최소 1초** 딜레이 필수
-- 429 응답 시 **5초 대기** 후 재시도 (최대 3회)
+- 요청 간 **최소 0.5초** (`config.REQUEST_DELAY_SEC = 0.5`) 딜레이 적용 (`_throttle()`)
+- 429 또는 5xx 응답 시 **5초 대기** 후 재시도 (최대 3회, `RETRY_DELAY_SEC = 5.0`, `MAX_RETRIES = 3`)
 - 하루 1~2회 크롤링 권장 (아침 8시 + 저녁 6시)
-- 구 간 **2초** 딜레이로 rate limiting 방지
